@@ -31,7 +31,7 @@ nav{display:flex;gap:6px}
  <section id="soci" hidden>
   <input id="cerca" placeholder="Cerca per cognome"><select id="elenco" size="5"></select>
   <div id="scheda" hidden>
-   <h2 id="chi"></h2><p id="stato"></p>
+   <h2 id="chi"></h2><p id="dati" style="white-space:pre-line"></p><p><a id="chiama"></a></p><p id="stato"></p>
    <select id="tipo"><option>mensile</option><option>annuale</option></select>
    <input id="importo" type="number" min="0" step="0.50" placeholder="Importo in euro">
    <button id="paga">Registra pagamento</button>
@@ -95,6 +95,9 @@ async function elenco(){
 async function apri(s){
  socio=s;$('scheda').hidden=false;$('qr').replaceChildren();$('info').textContent='';$('scarica').hidden=true;
  $('chi').textContent=s.nome+' '+s.cognome;
+ $('dati').textContent='Codice fiscale: '+s.cf+'\nData di nascita: '+(s.data_nascita?data(s.data_nascita):'non indicata');
+ $('chiama').textContent=s.telefono?'Telefono: '+s.telefono:'Telefono non indicato';
+ if(s.telefono)$('chiama').href='tel:'+s.telefono.replace(/[^+0-9]/g,'');else $('chiama').removeAttribute('href');
  const p=await ok(db.from('pagamento').select('valido_al').eq('socio_id',s.id).order('valido_al',{ascending:false}).limit(1));
  $('stato').textContent='Pagato fino al: '+data(p[0]?.valido_al);
 }
