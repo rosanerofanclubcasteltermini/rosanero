@@ -1,0 +1,126 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rosanero Fan Club Casteltermini</title>
+<style>
+:root{--rosa:#f29bbd;--nero:#000}
+*{box-sizing:border-box}
+body{margin:0;font:17px/1.4 system-ui,sans-serif;background:#fff;color:var(--nero)}
+header{background:var(--rosa);border-bottom:10px solid var(--nero);padding:14px;font-weight:900;font-size:1.3rem}
+main{max-width:480px;margin:auto;padding:14px}
+input,select,button{font:inherit;width:100%;padding:12px;margin:5px 0;border:2px solid var(--nero);border-radius:6px}
+button{background:var(--nero);color:#fff;font-weight:700}
+nav{display:flex;gap:6px}
+#esito{padding:28px 14px;text-align:center;font-size:1.6rem;font-weight:900;color:#fff;border-radius:8px}
+.verde{background:#08753a}.rosso{background:#c40018}.giallo{background:#ffd200;color:#000!important}
+#qr{padding:16px;background:#fff;width:max-content;margin:auto}
+[hidden]{display:none!important}
+</style></head><body>
+<header>Rosanero Fan Club Casteltermini</header><main>
+<p id="msg" role="status"></p>
+<section id="login">
+ <input id="email" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password">
+ <button id="entra">Entra</button>
+</section>
+<div id="app" hidden>
+ <nav><button data-v="scan">Scansiona</button><button data-v="soci">Soci</button><button id="esci">Esci</button></nav>
+ <section id="scan">
+  <div id="reader"></div><div id="esito" hidden></div>
+  <button id="avvia">Avvia scansione</button>
+  <button id="vai" hidden>Registra pagamento</button>
+ </section>
+ <section id="soci" hidden>
+  <input id="cerca" placeholder="Cerca per cognome"><select id="elenco" size="5"></select>
+  <div id="scheda" hidden>
+   <h2 id="chi"></h2><p id="stato"></p>
+   <select id="tipo"><option>mensile</option><option>annuale</option></select>
+   <input id="importo" type="number" min="0" step="0.50" placeholder="Importo in euro">
+   <button id="paga">Registra pagamento</button>
+   <button id="tess">Emetti nuova tessera</button>
+   <button id="mostra">Mostra QR della tessera</button>
+   <div id="qr"></div><p id="info"></p><a id="scarica" hidden>Scarica il QR</a>
+  </div>
+  <h2>Nuovo socio</h2>
+  <input id="nome" placeholder="Nome"><input id="cognome" placeholder="Cognome">
+  <input id="cf" placeholder="Codice fiscale" maxlength="16">
+  <label>Data di nascita<input id="nascita" type="date"></label>
+  <input id="tel" placeholder="Telefono">
+  <button id="nuovo">Salva socio</button>
+ </section>
+</div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+let socio=null, letto=null, scanner=null;
+const data=d=>d?d.split('-').reverse().join('/'):'mai';
+const msg=t=>{$('msg').textContent=t};
+async function ok(q){const {data:d,error}=await q;if(error){msg('Errore: '+error.message);throw error}return d}
+function vista(v){$('scan').hidden=v!=='scan';$('soci').hidden=v!=='soci';msg('')}
+function sessione(s){$('login').hidden=!!s;$('app').hidden=!s}
+db.auth.getSession().then(r=>sessione(r.data.session));
+$('entra').onclick=async()=>{const r=await ok(db.auth.signInWithPassword({email:$('email').value,password:$('pw').value}));msg('');sessione(r.session)};
+$('esci').onclick=async()=>{await db.auth.signOut();location.reload()};
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>vista(b.dataset.v));
+
+$('avvia').onclick=async()=>{
+ $('esito').hidden=$('vai').hidden=true;msg('');
+ scanner=scanner||new Html5Qrcode('reader');
+ if(scanner.isScanning)return;
+ let fatto=false;
+ try{await scanner.start({facingMode:'environment'},{fps:10,qrbox:220},async codice=>{
+  if(fatto)return;fatto=true;await scanner.stop();
+  letto=await ok(db.rpc('verifica',{p_codice:codice}));
+  let c='rosso',t='Tessera non riconosciuta';
+  if(letto){
+   const n=letto.nome+' '+letto.cognome+': ';
+   if(letto.revocata)t=n+'tessera revocata';
+   else if(letto.scaduta)t=n+'tessera scaduta';
+   else if(!letto.pagato)t=n+'quota non pagata';
+   else if(letto.giorni<=3){c='giallo';t=n+'in regola, scade il '+data(letto.fino_al)}
+   else{c='verde';t=n+'in regola'}
+  }
+  $('esito').className=c;$('esito').textContent=t;$('esito').hidden=false;$('vai').hidden=!letto;
+  if(navigator.vibrate)navigator.vibrate(c==='rosso'?[300,100,300]:100);
+ })}catch(e){msg('Fotocamera non disponibile: controlla il permesso nel browser.')}
+};
+
+async function elenco(){
+ const r=await ok(db.from('socio').select('*').ilike('cognome',$('cerca').value+'%').order('cognome').limit(50));
+ $('elenco').replaceChildren(...r.map(s=>{const o=new Option(s.cognome+' '+s.nome+' ('+s.cf+')',s.id);o.onclick=()=>apri(s);return o}));
+ $('elenco').onchange=()=>apri(r.find(s=>s.id==$('elenco').value));
+}
+async function apri(s){
+ socio=s;$('scheda').hidden=false;$('qr').replaceChildren();$('info').textContent='';$('scarica').hidden=true;
+ $('chi').textContent=s.nome+' '+s.cognome;
+ const p=await ok(db.from('pagamento').select('valido_al').eq('socio_id',s.id).order('valido_al',{ascending:false}).limit(1));
+ $('stato').textContent='Pagato fino al: '+data(p[0]?.valido_al);
+}
+$('cerca').oninput=elenco;
+document.querySelector('[data-v=soci]').addEventListener('click',elenco);
+$('vai').onclick=async()=>{vista('soci');await elenco();apri(await ok(db.from('socio').select('*').eq('id',letto.socio_id).single()))};
+$('paga').onclick=async()=>{
+ const i=$('importo').value;
+ if(!i||!confirm('Registrare la quota '+$('tipo').value+' di '+i+' euro per '+$('chi').textContent+'?'))return;
+ $('paga').disabled=true;
+ try{const f=await ok(db.rpc('paga',{p_socio:socio.id,p_tipo:$('tipo').value,p_importo:i}));
+ await apri(socio);msg('Pagamento registrato, valido fino al '+data(f));$('importo').value=''}finally{$('paga').disabled=false}
+};
+async function mostra(){
+ const t=await ok(db.from('tessera').select('*').eq('socio_id',socio.id).eq('revocata',false));
+ $('qr').replaceChildren();
+ if(!t.length){$('info').textContent='Nessuna tessera attiva.';return}
+ new QRCode($('qr'),{text:t[0].codice,width:240,height:240,correctLevel:QRCode.CorrectLevel.M});
+ $('info').textContent=t[0].codice+', emessa il '+data(t[0].data_emissione)+', scade il '+data(t[0].data_scadenza);
+ $('scarica').href=$('qr').querySelector('canvas').toDataURL();$('scarica').download=socio.cognome+'_'+t[0].codice+'.png';$('scarica').hidden=false;
+}
+$('mostra').onclick=mostra;
+$('tess').onclick=async()=>{if(!confirm('Emettere una nuova tessera? Quella precedente verrà revocata.'))return;await ok(db.rpc('nuova_tessera',{p_socio:socio.id}));mostra()};
+$('nuovo').onclick=async()=>{
+ const s=await ok(db.from('socio').insert({nome:$('nome').value.trim(),cognome:$('cognome').value.trim(),cf:$('cf').value.trim().toUpperCase(),data_nascita:$('nascita').value||null,telefono:$('tel').value}).select().single());
+ ['nome','cognome','cf','nascita','tel'].forEach(i=>$(i).value='');
+ await elenco();apri(s);msg('Socio salvato. Ora emetti la tessera.');
+};
+</script></body></html>
