@@ -37,6 +37,7 @@ nav{display:flex;gap:6px}
     <label>Nome<input id="m_nome"></label><label>Cognome<input id="m_cognome"></label>
     <label>Codice fiscale<input id="m_cf" maxlength="16"></label>
     <label>Data di nascita<input id="m_nascita" type="date"></label>
+    <select id="m_sesso"><option value="">Sesso</option><option>M</option><option>F</option></select><input id="m_luogo" list="comuni" placeholder="Comune di nascita">
     <label>Telefono<input id="m_tel" type="tel"></label>
     <button id="salva">Salva modifiche</button><button id="annulla">Annulla</button>
    </div><p id="stato"></p>
@@ -49,8 +50,9 @@ nav{display:flex;gap:6px}
   </div>
   <h2>Nuovo socio</h2>
   <input id="nome" placeholder="Nome"><input id="cognome" placeholder="Cognome">
-  <input id="cf" placeholder="Codice fiscale" maxlength="16">
   <label>Data di nascita<input id="nascita" type="date"></label>
+  <select id="sesso"><option value="">Sesso</option><option>M</option><option>F</option></select><input id="luogo" list="comuni" placeholder="Comune di nascita"><datalist id="comuni"></datalist>
+  <label>Codice fiscale (calcolato, da controllare)<input id="cf" maxlength="16"></label>
   <input id="tel" placeholder="Telefono">
   <button id="nuovo">Salva socio</button>
  </section>
@@ -59,6 +61,8 @@ nav{display:flex;gap:6px}
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="config.js"></script>
+<script src="comuni.js"></script>
+<script src="cf.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -103,7 +107,7 @@ async function elenco(){
 async function apri(s){
  socio=s;$('scheda').hidden=false;$('form').hidden=true;$('qr').replaceChildren();$('info').textContent='';$('scarica').hidden=true;
  $('chi').textContent=s.nome+' '+s.cognome;
- $('dati').textContent='Codice fiscale: '+s.cf+'\nData di nascita: '+(s.data_nascita?data(s.data_nascita):'non indicata');
+ $('dati').textContent='Codice fiscale: '+s.cf+'\nData di nascita: '+(s.data_nascita?data(s.data_nascita):'non indicata')+'\nComune di nascita: '+(s.luogo_nascita||'non indicato')+'\nSesso: '+(s.sesso||'non indicato');
  $('chiama').textContent=s.telefono?'Telefono: '+s.telefono:'Telefono non indicato';
  if(s.telefono)$('chiama').href='tel:'+s.telefono.replace(/[^+0-9]/g,'');else $('chiama').removeAttribute('href');
  const p=await ok(db.from('pagamento').select('valido_al').eq('socio_id',s.id).order('valido_al',{ascending:false}).limit(1));
@@ -111,12 +115,12 @@ async function apri(s){
 }
 $('modifica').onclick=()=>{
  $('m_nome').value=socio.nome;$('m_cognome').value=socio.cognome;$('m_cf').value=socio.cf;
- $('m_nascita').value=socio.data_nascita||'';$('m_tel').value=socio.telefono||'';
+ $('m_nascita').value=socio.data_nascita||'';$('m_tel').value=socio.telefono||'';$('m_sesso').value=socio.sesso||'';$('m_luogo').value=socio.luogo_nascita||'';
  $('form').hidden=false;
 };
 $('annulla').onclick=()=>{$('form').hidden=true};
 $('salva').onclick=async()=>{
- const n={nome:$('m_nome').value.trim(),cognome:$('m_cognome').value.trim(),cf:$('m_cf').value.trim().toUpperCase(),data_nascita:$('m_nascita').value,telefono:$('m_tel').value.trim()};
+ const n={nome:$('m_nome').value.trim(),cognome:$('m_cognome').value.trim(),cf:$('m_cf').value.trim().toUpperCase(),data_nascita:$('m_nascita').value,telefono:$('m_tel').value.trim(),sesso:$('m_sesso').value||null,luogo_nascita:$('m_luogo').value.trim()||null};
  if(!n.nome||!n.cognome||n.cf.length!==16||!n.data_nascita){msg('Compila nome, cognome, data di nascita e un codice fiscale di 16 caratteri.');scrollTo(0,0);return}
  const s=await ok(db.from('socio').update(n).eq('id',socio.id).select().single());
  await elenco();await apri(s);msg('Dati aggiornati.');scrollTo(0,0);
@@ -142,8 +146,8 @@ async function mostra(){
 $('mostra').onclick=mostra;
 $('tess').onclick=async()=>{if(!confirm('Emettere una nuova tessera? Quella precedente verrà revocata.'))return;await ok(db.rpc('nuova_tessera',{p_socio:socio.id}));mostra()};
 $('nuovo').onclick=async()=>{
- const s=await ok(db.from('socio').insert({nome:$('nome').value.trim(),cognome:$('cognome').value.trim(),cf:$('cf').value.trim().toUpperCase(),data_nascita:$('nascita').value||null,telefono:$('tel').value}).select().single());
- ['nome','cognome','cf','nascita','tel'].forEach(i=>$(i).value='');
+ const s=await ok(db.from('socio').insert({nome:$('nome').value.trim(),cognome:$('cognome').value.trim(),cf:$('cf').value.trim().toUpperCase(),data_nascita:$('nascita').value||null,telefono:$('tel').value,sesso:$('sesso').value||null,luogo_nascita:$('luogo').value.trim()||null}).select().single());
+ ['nome','cognome','cf','nascita','tel','sesso','luogo'].forEach(i=>$(i).value='');
  await elenco();apri(s);msg('Socio salvato. Ora emetti la tessera.');
 };
 </script></body></html>
