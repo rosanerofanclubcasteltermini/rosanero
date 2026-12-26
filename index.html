@@ -31,7 +31,15 @@ nav{display:flex;gap:6px}
  <section id="soci" hidden>
   <input id="cerca" placeholder="Cerca per cognome"><select id="elenco" size="5"></select>
   <div id="scheda" hidden>
-   <h2 id="chi"></h2><p id="dati" style="white-space:pre-line"></p><p><a id="chiama"></a></p><p id="stato"></p>
+   <h2 id="chi"></h2><p id="dati" style="white-space:pre-line"></p><p><a id="chiama"></a></p>
+   <button id="modifica">Modifica dati</button>
+   <div id="form" hidden>
+    <label>Nome<input id="m_nome"></label><label>Cognome<input id="m_cognome"></label>
+    <label>Codice fiscale<input id="m_cf" maxlength="16"></label>
+    <label>Data di nascita<input id="m_nascita" type="date"></label>
+    <label>Telefono<input id="m_tel" type="tel"></label>
+    <button id="salva">Salva modifiche</button><button id="annulla">Annulla</button>
+   </div><p id="stato"></p>
    <select id="tipo"><option>mensile</option><option>annuale</option></select>
    <input id="importo" type="number" min="0" step="0.50" placeholder="Importo in euro">
    <button id="paga">Registra pagamento</button>
@@ -93,7 +101,7 @@ async function elenco(){
  $('elenco').onchange=()=>apri(r.find(s=>s.id==$('elenco').value));
 }
 async function apri(s){
- socio=s;$('scheda').hidden=false;$('qr').replaceChildren();$('info').textContent='';$('scarica').hidden=true;
+ socio=s;$('scheda').hidden=false;$('form').hidden=true;$('qr').replaceChildren();$('info').textContent='';$('scarica').hidden=true;
  $('chi').textContent=s.nome+' '+s.cognome;
  $('dati').textContent='Codice fiscale: '+s.cf+'\nData di nascita: '+(s.data_nascita?data(s.data_nascita):'non indicata');
  $('chiama').textContent=s.telefono?'Telefono: '+s.telefono:'Telefono non indicato';
@@ -101,6 +109,18 @@ async function apri(s){
  const p=await ok(db.from('pagamento').select('valido_al').eq('socio_id',s.id).order('valido_al',{ascending:false}).limit(1));
  $('stato').textContent='Pagato fino al: '+data(p[0]?.valido_al);
 }
+$('modifica').onclick=()=>{
+ $('m_nome').value=socio.nome;$('m_cognome').value=socio.cognome;$('m_cf').value=socio.cf;
+ $('m_nascita').value=socio.data_nascita||'';$('m_tel').value=socio.telefono||'';
+ $('form').hidden=false;
+};
+$('annulla').onclick=()=>{$('form').hidden=true};
+$('salva').onclick=async()=>{
+ const n={nome:$('m_nome').value.trim(),cognome:$('m_cognome').value.trim(),cf:$('m_cf').value.trim().toUpperCase(),data_nascita:$('m_nascita').value,telefono:$('m_tel').value.trim()};
+ if(!n.nome||!n.cognome||n.cf.length!==16||!n.data_nascita){msg('Compila nome, cognome, data di nascita e un codice fiscale di 16 caratteri.');scrollTo(0,0);return}
+ const s=await ok(db.from('socio').update(n).eq('id',socio.id).select().single());
+ await elenco();await apri(s);msg('Dati aggiornati.');scrollTo(0,0);
+};
 $('cerca').oninput=elenco;
 document.querySelector('[data-v=soci]').addEventListener('click',elenco);
 $('vai').onclick=async()=>{vista('soci');await elenco();apri(await ok(db.from('socio').select('*').eq('id',letto.socio_id).single()))};
