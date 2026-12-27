@@ -12,8 +12,7 @@ button{background:var(--nero);color:#fff;font-weight:700}
 nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 #esito{padding:28px 14px;text-align:center;font-size:1.6rem;font-weight:900;color:#fff;border-radius:8px}
 .verde{background:#08753a}.rosso{background:#c40018}.giallo{background:#ffd200;color:#000!important}
-#qr{background:#fff;text-align:center}
-#qr canvas{max-width:100%}
+#qr{padding:16px;background:#fff;width:max-content;margin:auto}
 [hidden]{display:none!important}
 </style></head><body>
 <header>Rosanero Fan Club Casteltermini</header><main>
@@ -45,8 +44,8 @@ nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
    <select id="tipo"><option>mensile</option><option>annuale</option></select>
    <input id="importo" type="number" min="0" step="0.50" placeholder="Importo in euro">
    <button id="paga">Registra pagamento</button>
-   <button id="mostra">Mostra codice a barre</button>
-   <div id="qr"></div><p id="info"></p><a id="scarica" hidden>Scarica il codice a barre</a>
+   <button id="mostra">Mostra QR della tessera</button>
+   <div id="qr"></div><p id="info"></p><a id="scarica" hidden>Scarica il QR</a>
   </div>
 </section>
  <section id="tessere" hidden>
@@ -66,7 +65,7 @@ nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 </div></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="config.js"></script>
 <script src="comuni.js"></script>
 <script src="cf.js"></script>
@@ -86,10 +85,10 @@ document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>vista(b.dataset.v
 
 $('avvia').onclick=async()=>{
  $('esito').hidden=$('vai').hidden=true;msg('');
- scanner=scanner||new Html5Qrcode('reader',{formatsToSupport:[Html5QrcodeSupportedFormats.CODE_128]});
+ scanner=scanner||new Html5Qrcode('reader');
  if(scanner.isScanning)return;
  let fatto=false;
- try{await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:280,height:140}},async codice=>{
+ try{await scanner.start({facingMode:'environment'},{fps:10,qrbox:220},async codice=>{
   if(fatto)return;fatto=true;await scanner.stop();
   letto=await ok(db.rpc('verifica',{p_codice:codice}));
   let c='rosso',t='Tessera non riconosciuta';
@@ -145,11 +144,9 @@ async function mostra(){
  const t=await ok(db.from('tessera').select('*').eq('socio_id',socio.id).eq('revocata',false));
  $('qr').replaceChildren();
  if(!t.length){$('info').textContent='Nessuna tessera attiva.';return}
- const tela=document.createElement('canvas');
- JsBarcode(tela,t[0].codice,{format:'CODE128',width:5,height:140,margin:50,fontSize:36});
- $('qr').append(tela);
+ new QRCode($('qr'),{text:t[0].codice,width:240,height:240,correctLevel:QRCode.CorrectLevel.M});
  $('info').textContent='Tessera n. '+t[0].codice+', emessa il '+data(t[0].data_emissione);
- $('scarica').href=tela.toDataURL();$('scarica').download=socio.cognome+'_'+t[0].codice+'.png';$('scarica').hidden=false;
+ $('scarica').href=$('qr').querySelector('canvas').toDataURL();$('scarica').download=socio.cognome+'_'+t[0].codice+'.png';$('scarica').hidden=false;
 }
 $('mostra').onclick=mostra;
 let scelto=null, attiva=null;
