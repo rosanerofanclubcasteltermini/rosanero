@@ -9,7 +9,7 @@ header{background:var(--rosa);border-bottom:10px solid var(--nero);padding:14px;
 main{max-width:480px;margin:auto;padding:14px}
 input,select,button{font:inherit;width:100%;padding:12px;margin:5px 0;border:2px solid var(--nero);border-radius:6px}
 button{background:var(--nero);color:#fff;font-weight:700}
-nav{display:flex;gap:6px}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 #esito{padding:28px 14px;text-align:center;font-size:1.6rem;font-weight:900;color:#fff;border-radius:8px}
 .verde{background:#08753a}.rosso{background:#c40018}.giallo{background:#ffd200;color:#000!important}
 #qr{padding:16px;background:#fff;width:max-content;margin:auto}
@@ -22,7 +22,7 @@ nav{display:flex;gap:6px}
  <button id="entra">Entra</button>
 </section>
 <div id="app" hidden>
- <nav><button data-v="scan">Scansiona</button><button data-v="soci">Soci</button><button data-v="inserisci">Nuovo socio</button><button id="esci">Esci</button></nav>
+ <nav><button data-v="scan">Scansiona</button><button data-v="soci">Soci</button><button data-v="inserisci">Nuovo socio</button><button data-v="tessere">Sostituisci tessera</button><button id="esci">Esci</button></nav>
  <section id="scan">
   <div id="reader"></div><div id="esito" hidden></div>
   <button id="avvia">Avvia scansione</button>
@@ -44,11 +44,15 @@ nav{display:flex;gap:6px}
    <select id="tipo"><option>mensile</option><option>annuale</option></select>
    <input id="importo" type="number" min="0" step="0.50" placeholder="Importo in euro">
    <button id="paga">Registra pagamento</button>
-   <button id="tess">Emetti nuova tessera</button>
    <button id="mostra">Mostra QR della tessera</button>
    <div id="qr"></div><p id="info"></p><a id="scarica" hidden>Scarica il QR</a>
   </div>
 </section>
+ <section id="tessere" hidden>
+  <h2>Sostituzione tessera</h2>
+  <input id="t_cerca" placeholder="Cerca per cognome"><select id="t_elenco" size="5"></select>
+  <p id="t_stato"></p><button id="t_emetti" hidden></button>
+ </section>
  <section id="inserisci" hidden>
   <h2>Nuovo socio</h2>
   <input id="nome" placeholder="Nome"><input id="cognome" placeholder="Cognome">
@@ -72,7 +76,7 @@ let socio=null, letto=null, scanner=null;
 const data=d=>d?d.split('-').reverse().join('/'):'mai';
 const msg=t=>{$('msg').textContent=t};
 async function ok(q){const {data:d,error}=await q;if(error){msg('Errore: '+error.message);throw error}return d}
-function vista(v){['scan','soci','inserisci'].forEach(i=>$(i).hidden=i!==v);msg('')}
+function vista(v){['scan','soci','inserisci','tessere'].forEach(i=>$(i).hidden=i!==v);msg('')}
 function sessione(s){$('login').hidden=!!s;$('app').hidden=!s}
 db.auth.getSession().then(r=>sessione(r.data.session));
 $('entra').onclick=async()=>{const r=await ok(db.auth.signInWithPassword({email:$('email').value,password:$('pw').value}));msg('');sessione(r.session)};
@@ -145,10 +149,42 @@ async function mostra(){
  $('scarica').href=$('qr').querySelector('canvas').toDataURL();$('scarica').download=socio.cognome+'_'+t[0].codice+'.png';$('scarica').hidden=false;
 }
 $('mostra').onclick=mostra;
-$('tess').onclick=async()=>{if(!confirm('Emettere una nuova tessera? Quella precedente verrà revocata.'))return;await ok(db.rpc('nuova_tessera',{p_socio:socio.id}));mostra()};
+let scelto=null, attiva=null;
+async function scheda(sc){
+ vista('soci');$('cerca').value='';await elenco();await apri(sc);$('elenco').value=sc.id;await mostra();
+}
+async function elencoTessere(){
+ scelto=null;$('t_stato').textContent='';$('t_emetti').hidden=true;
+ const r=await ok(db.from('socio').select('*').ilike('cognome',$('t_cerca').value+'%').order('cognome').limit(50));
+ $('t_elenco').replaceChildren(...r.map(x=>new Option(x.cognome+' '+x.nome+' ('+x.cf+')',x.id)));
+ $('t_elenco').onchange=async()=>{
+  const x=r.find(y=>y.id==$('t_elenco').value);
+  $('t_emetti').hidden=true;
+  const t=await ok(db.from('tessera').select('codice').eq('socio_id',x.id).eq('revocata',false));
+  if($('t_elenco').value!=x.id)return;
+  scelto=x;attiva=t[0]?.codice;
+  $('t_stato').textContent=attiva?'Tessera attiva: n. '+attiva:'Nessuna tessera attiva.';
+  $('t_emetti').textContent=attiva?'Revoca ed emetti una nuova tessera':'Emetti la prima tessera';
+  $('t_emetti').hidden=false;
+ };
+}
+$('t_cerca').oninput=elencoTessere;
+document.querySelector('[data-v=tessere]').addEventListener('click',elencoTessere);
+$('t_emetti').onclick=async()=>{
+ const sc=scelto, chi=sc.nome+' '+sc.cognome;
+ if(!confirm(attiva?'La tessera n. '+attiva+' di '+chi+' non funzionerà più. Continuare?':'Emettere la tessera per '+chi+'?'))return;
+ $('t_emetti').disabled=true;
+ try{const c=await ok(db.rpc('nuova_tessera',{p_socio:sc.id}));await scheda(sc);msg('Emessa la tessera n. '+c);scrollTo(0,0)}
+ finally{$('t_emetti').disabled=false}
+};
 $('nuovo').onclick=async()=>{
+ $('nuovo').disabled=true;
+ try{
  const s=await ok(db.from('socio').insert({nome:$('nome').value.trim(),cognome:$('cognome').value.trim(),cf:$('cf').value.trim().toUpperCase(),data_nascita:$('nascita').value||null,telefono:$('tel').value,sesso:$('sesso').value||null,luogo_nascita:$('luogo').value.trim()||null}).select().single());
  ['nome','cognome','cf','nascita','tel','sesso','luogo'].forEach(i=>$(i).value='');
- vista('soci');$('cerca').value='';await elenco();await apri(s);msg('Socio salvato. Ora emetti la tessera.');scrollTo(0,0);
+ const {data:c,error}=await db.rpc('nuova_tessera',{p_socio:s.id});
+ await scheda(s);
+ msg(error?'Socio salvato, ma la tessera non è stata creata ('+error.message+'). Usa Sostituisci tessera.':'Socio salvato con la tessera n. '+c);scrollTo(0,0);
+ }finally{$('nuovo').disabled=false}
 };
 </script></body></html>
