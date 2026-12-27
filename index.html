@@ -22,7 +22,7 @@ nav{display:flex;gap:6px}
  <button id="entra">Entra</button>
 </section>
 <div id="app" hidden>
- <nav><button data-v="scan">Scansiona</button><button data-v="soci">Soci</button><button id="esci">Esci</button></nav>
+ <nav><button data-v="scan">Scansiona</button><button data-v="soci">Soci</button><button data-v="inserisci">Nuovo socio</button><button id="esci">Esci</button></nav>
  <section id="scan">
   <div id="reader"></div><div id="esito" hidden></div>
   <button id="avvia">Avvia scansione</button>
@@ -48,6 +48,8 @@ nav{display:flex;gap:6px}
    <button id="mostra">Mostra QR della tessera</button>
    <div id="qr"></div><p id="info"></p><a id="scarica" hidden>Scarica il QR</a>
   </div>
+</section>
+ <section id="inserisci" hidden>
   <h2>Nuovo socio</h2>
   <input id="nome" placeholder="Nome"><input id="cognome" placeholder="Cognome">
   <label>Data di nascita<input id="nascita" type="date"></label>
@@ -70,7 +72,7 @@ let socio=null, letto=null, scanner=null;
 const data=d=>d?d.split('-').reverse().join('/'):'mai';
 const msg=t=>{$('msg').textContent=t};
 async function ok(q){const {data:d,error}=await q;if(error){msg('Errore: '+error.message);throw error}return d}
-function vista(v){$('scan').hidden=v!=='scan';$('soci').hidden=v!=='soci';msg('')}
+function vista(v){['scan','soci','inserisci'].forEach(i=>$(i).hidden=i!==v);msg('')}
 function sessione(s){$('login').hidden=!!s;$('app').hidden=!s}
 db.auth.getSession().then(r=>sessione(r.data.session));
 $('entra').onclick=async()=>{const r=await ok(db.auth.signInWithPassword({email:$('email').value,password:$('pw').value}));msg('');sessione(r.session)};
@@ -89,7 +91,6 @@ $('avvia').onclick=async()=>{
   if(letto){
    const n=letto.nome+' '+letto.cognome+': ';
    if(letto.revocata)t=n+'tessera revocata';
-   else if(letto.scaduta)t=n+'tessera scaduta';
    else if(!letto.pagato)t=n+'quota non pagata';
    else if(letto.giorni<=3){c='giallo';t=n+'in regola, scade il '+data(letto.fino_al)}
    else{c='verde';t=n+'in regola'}
@@ -140,7 +141,7 @@ async function mostra(){
  $('qr').replaceChildren();
  if(!t.length){$('info').textContent='Nessuna tessera attiva.';return}
  new QRCode($('qr'),{text:t[0].codice,width:240,height:240,correctLevel:QRCode.CorrectLevel.M});
- $('info').textContent=t[0].codice+', emessa il '+data(t[0].data_emissione)+', scade il '+data(t[0].data_scadenza);
+ $('info').textContent='Tessera n. '+t[0].codice+', emessa il '+data(t[0].data_emissione);
  $('scarica').href=$('qr').querySelector('canvas').toDataURL();$('scarica').download=socio.cognome+'_'+t[0].codice+'.png';$('scarica').hidden=false;
 }
 $('mostra').onclick=mostra;
@@ -148,6 +149,6 @@ $('tess').onclick=async()=>{if(!confirm('Emettere una nuova tessera? Quella prec
 $('nuovo').onclick=async()=>{
  const s=await ok(db.from('socio').insert({nome:$('nome').value.trim(),cognome:$('cognome').value.trim(),cf:$('cf').value.trim().toUpperCase(),data_nascita:$('nascita').value||null,telefono:$('tel').value,sesso:$('sesso').value||null,luogo_nascita:$('luogo').value.trim()||null}).select().single());
  ['nome','cognome','cf','nascita','tel','sesso','luogo'].forEach(i=>$(i).value='');
- await elenco();apri(s);msg('Socio salvato. Ora emetti la tessera.');
+ vista('soci');$('cerca').value='';await elenco();await apri(s);msg('Socio salvato. Ora emetti la tessera.');scrollTo(0,0);
 };
 </script></body></html>
