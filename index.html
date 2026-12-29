@@ -40,10 +40,9 @@ nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
     <select id="m_sesso"><option value="">Sesso</option><option>M</option><option>F</option></select><input id="m_luogo" list="comuni" placeholder="Comune di nascita">
     <label>Telefono<input id="m_tel" type="tel"></label>
     <button id="salva">Salva modifiche</button><button id="annulla">Annulla</button>
-   </div><p id="stato"></p>
-   <select id="tipo"><option>mensile</option><option>annuale</option></select>
-   <input id="importo" type="number" min="0" step="0.50" placeholder="Importo in euro">
-   <button id="paga">Registra pagamento</button>
+   </div><p id="stato" style="white-space:pre-line"></p>
+   <div id="attiva_box"><select id="modalita"><option value="rate">12 rate mensili</option><option value="unica">Unica quota</option></select><button id="attiva_abb">Attiva abbonamento</button></div>
+   <div id="paga_box"><select id="quante"></select><button id="paga">Registra pagamento</button></div>
    <button id="mostra">Mostra QR della tessera</button>
    <div id="qr"></div><p id="info"></p><a id="scarica" hidden>Scarica il QR</a>
   </div>
@@ -60,6 +59,7 @@ nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
   <select id="sesso"><option value="">Sesso</option><option>M</option><option>F</option></select><input id="luogo" list="comuni" placeholder="Comune di nascita"><datalist id="comuni"></datalist>
   <label>Codice fiscale (calcolato, da controllare)<input id="cf" maxlength="16"></label>
   <input id="tel" placeholder="Telefono">
+  <label>Pagamento<select id="n_modalita"><option value="rate">12 rate mensili</option><option value="unica">Unica quota</option></select></label>
   <button id="nuovo">Salva socio</button>
  </section>
 </div></main>
@@ -95,8 +95,8 @@ $('avvia').onclick=async()=>{
   if(letto){
    const n=letto.nome+' '+letto.cognome+': ';
    if(letto.revocata)t=n+'tessera revocata';
-   else if(!letto.pagato)t=n+'quota non pagata';
-   else if(letto.giorni<=3){c='giallo';t=n+'in regola, scade il '+data(letto.fino_al)}
+   else if(letto.arretrate.length){const a=letto.arretrate;t=n+a.length+(a.length>1?' rate arretrate':' rata arretrata')+' ('+a.map(x=>new Date(x.dal).toLocaleDateString('it-IT',{month:'long',year:'numeric'})).join(', ')+'), da saldare '+a.reduce((q,x)=>q+Number(x.importo),0)+' €'}
+   else if(!letto.attivo)t=n+'nessun abbonamento attivo';
    else{c='verde';t=n+'in regola'}
   }
   $('esito').className=c;$('esito').textContent=t;$('esito').hidden=false;$('vai').hidden=!letto;
@@ -115,8 +115,12 @@ async function apri(s){
  $('dati').textContent='Codice fiscale: '+s.cf+'\nData di nascita: '+(s.data_nascita?data(s.data_nascita):'non indicata')+'\nComune di nascita: '+(s.luogo_nascita||'non indicato')+'\nSesso: '+(s.sesso||'non indicato');
  $('chiama').textContent=s.telefono?'Telefono: '+s.telefono:'Telefono non indicato';
  if(s.telefono)$('chiama').href='tel:'+s.telefono.replace(/[^+0-9]/g,'');else $('chiama').removeAttribute('href');
- const p=await ok(db.from('pagamento').select('valido_al').eq('socio_id',s.id).order('valido_al',{ascending:false}).limit(1));
- $('stato').textContent='Pagato fino al: '+data(p[0]?.valido_al);
+ const r=await ok(db.from('rata').select('*').eq('socio_id',s.id).order('dal').order('id'));
+ $('stato').textContent=r.length?r.map(x=>(x.data_pagamento?'✅ ':'⬜ ')+data(x.dal)+' - '+data(x.al)+': '+x.importo+' €').join('\n'):'Nessun abbonamento';
+ const da=r.filter(x=>!x.data_pagamento);let tot=0;
+ $('quante').replaceChildren(...da.map((x,i)=>{tot+=Number(x.importo);return new Option((i+1)+(i?' rate':' rata')+': '+tot+' €',i+1)}));
+ $('paga_box').hidden=!da.length;
+ $('attiva_box').hidden=r.length&&(new Date(r.at(-1).al)-Date.now())/864e5>31;
 }
 $('modifica').onclick=()=>{
  $('m_nome').value=socio.nome;$('m_cognome').value=socio.cognome;$('m_cf').value=socio.cf;
@@ -134,11 +138,14 @@ $('cerca').oninput=elenco;
 document.querySelector('[data-v=soci]').addEventListener('click',elenco);
 $('vai').onclick=async()=>{vista('soci');await elenco();apri(await ok(db.from('socio').select('*').eq('id',letto.socio_id).single()))};
 $('paga').onclick=async()=>{
- const i=$('importo').value;
- if(!i||!confirm('Registrare la quota '+$('tipo').value+' di '+i+' euro per '+$('chi').textContent+'?'))return;
+ if(!confirm('Registrare il pagamento ('+$('quante').selectedOptions[0].text+') di '+$('chi').textContent+'?'))return;
  $('paga').disabled=true;
- try{const f=await ok(db.rpc('paga',{p_socio:socio.id,p_tipo:$('tipo').value,p_importo:i}));
- await apri(socio);msg('Pagamento registrato, valido fino al '+data(f));$('importo').value=''}finally{$('paga').disabled=false}
+ try{await ok(db.rpc('paga_rate',{p_socio:socio.id,p_quante:Number($('quante').value)}));await apri(socio);msg('Pagamento registrato.');scrollTo(0,0)}
+ finally{$('paga').disabled=false}
+};
+$('attiva_abb').onclick=async()=>{
+ if(!confirm('Attivare l’abbonamento di '+$('chi').textContent+'?'))return;
+ await ok(db.rpc('abbona',{p_socio:socio.id,p_modalita:$('modalita').value}));await apri(socio);
 };
 async function mostra(){
  const t=await ok(db.from('tessera').select('*').eq('socio_id',socio.id).eq('revocata',false));
@@ -183,7 +190,9 @@ $('nuovo').onclick=async()=>{
  const s=await ok(db.from('socio').insert({nome:$('nome').value.trim(),cognome:$('cognome').value.trim(),cf:$('cf').value.trim().toUpperCase(),data_nascita:$('nascita').value||null,telefono:$('tel').value,sesso:$('sesso').value||null,luogo_nascita:$('luogo').value.trim()||null}).select().single());
  ['nome','cognome','cf','nascita','tel','sesso','luogo'].forEach(i=>$(i).value='');
  const {data:c,error}=await db.rpc('nuova_tessera',{p_socio:s.id});
+ const abb=await db.rpc('abbona',{p_socio:s.id,p_modalita:$('n_modalita').value});
  await scheda(s);
+ if(abb.error)alert('Abbonamento non attivato: '+abb.error.message);
  msg(error?'Socio salvato, ma la tessera non è stata creata ('+error.message+'). Usa Sostituisci tessera.':'Socio salvato con la tessera n. '+c);scrollTo(0,0);
  }finally{$('nuovo').disabled=false}
 };
