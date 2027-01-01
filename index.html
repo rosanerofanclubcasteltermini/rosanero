@@ -82,7 +82,9 @@ table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid 
 <script src="cf.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-const db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+// l'accesso dura finché la scheda resta aperta
+Object.keys(localStorage).filter(k=>k.startsWith('sb-')).forEach(k=>localStorage.removeItem(k));
+const db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{storage:sessionStorage}});
 let socio=null, letto=null, scanner=null;
 const data=d=>d?d.split('-').reverse().join('/'):'mai';
 const msg=t=>{$('msg').textContent=t};
