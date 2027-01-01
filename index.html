@@ -14,6 +14,8 @@ nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .verde{background:#08753a}.rosso{background:#c40018}.giallo{background:#ffd200;color:#000!important}
 #qr{padding:16px;background:#fff;width:max-content;margin:auto}
 [hidden]{display:none!important}
+table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #000;padding:4px;text-align:left}
+@media print{@page{size:A4 landscape;margin:10mm}header,nav,#msg,#stampe>button,#stampe>label{display:none!important}main{max-width:none;padding:0}}
 </style></head><body>
 <header>Rosanero Fan Club Casteltermini</header><main>
 <p id="msg" role="status"></p>
@@ -22,7 +24,7 @@ nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
  <button id="entra">Entra</button>
 </section>
 <div id="app" hidden>
- <nav><button data-v="scan">Scansiona</button><button data-v="soci">Soci</button><button data-v="inserisci">Nuovo socio</button><button data-v="tessere">Sostituisci tessera</button><button id="esci">Esci</button></nav>
+ <nav><button data-v="scan">Scansiona</button><button data-v="soci">Soci</button><button data-v="inserisci">Nuovo socio</button><button data-v="tessere">Sostituisci tessera</button><button data-v="stampe">Stampe</button><button id="esci">Esci</button></nav>
  <section id="scan">
   <div id="reader"></div><div id="esito" hidden></div>
   <button id="avvia">Avvia scansione</button>
@@ -39,6 +41,8 @@ nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
     <label>Data di nascita<input id="m_nascita" type="date"></label>
     <select id="m_sesso"><option value="">Sesso</option><option>M</option><option>F</option></select><input id="m_luogo" list="comuni" placeholder="Comune di nascita">
     <label>Telefono<input id="m_tel" type="tel"></label>
+    <label>N. tessera di affiliazione<input id="m_affil"></label>
+    <label>Data di iscrizione<input id="m_iscr" type="date"></label>
     <button id="salva">Salva modifiche</button><button id="annulla">Annulla</button>
    </div><p id="stato" style="white-space:pre-line"></p>
    <div id="attiva_box"><select id="modalita"><option value="rate">12 rate mensili</option><option value="unica">Unica quota</option></select><button id="attiva_abb">Attiva abbonamento</button></div>
@@ -52,6 +56,12 @@ nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
   <input id="t_cerca" placeholder="Cerca per cognome"><select id="t_elenco" size="5"></select>
   <p id="t_stato"></p><button id="t_emetti" hidden></button>
  </section>
+ <section id="stampe" hidden>
+  <button id="st_soci">Elenco soci</button><button id="st_pag">Situazione pagamenti</button>
+  <label><input id="st_morosi" type="checkbox" style="width:auto"> solo chi è in ritardo</label>
+  <button id="st_stampa" hidden>Stampa o salva in PDF</button>
+  <div id="foglio" style="overflow-x:auto"></div>
+ </section>
  <section id="inserisci" hidden>
   <h2>Nuovo socio</h2>
   <input id="nome" placeholder="Nome"><input id="cognome" placeholder="Cognome">
@@ -59,6 +69,7 @@ nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
   <select id="sesso"><option value="">Sesso</option><option>M</option><option>F</option></select><input id="luogo" list="comuni" placeholder="Comune di nascita"><datalist id="comuni"></datalist>
   <label>Codice fiscale (calcolato, da controllare)<input id="cf" maxlength="16"></label>
   <input id="tel" placeholder="Telefono">
+  <input id="affil" placeholder="N. tessera di affiliazione">
   <label>Pagamento<select id="n_modalita"><option value="rate">12 rate mensili</option><option value="unica">Unica quota</option></select></label>
   <button id="nuovo">Salva socio</button>
  </section>
@@ -76,7 +87,7 @@ let socio=null, letto=null, scanner=null;
 const data=d=>d?d.split('-').reverse().join('/'):'mai';
 const msg=t=>{$('msg').textContent=t};
 async function ok(q){const {data:d,error}=await q;if(error){msg('Errore: '+error.message);throw error}return d}
-function vista(v){['scan','soci','inserisci','tessere'].forEach(i=>$(i).hidden=i!==v);msg('')}
+function vista(v){['scan','soci','inserisci','tessere','stampe'].forEach(i=>$(i).hidden=i!==v);msg('')}
 function sessione(s){$('login').hidden=!!s;$('app').hidden=!s}
 db.auth.getSession().then(r=>sessione(r.data.session));
 $('entra').onclick=async()=>{const r=await ok(db.auth.signInWithPassword({email:$('email').value,password:$('pw').value}));msg('');sessione(r.session)};
@@ -112,7 +123,7 @@ async function elenco(){
 async function apri(s){
  socio=s;$('scheda').hidden=false;$('form').hidden=true;$('qr').replaceChildren();$('info').textContent='';$('scarica').hidden=true;
  $('chi').textContent=s.nome+' '+s.cognome;
- $('dati').textContent='Codice fiscale: '+s.cf+'\nData di nascita: '+(s.data_nascita?data(s.data_nascita):'non indicata')+'\nComune di nascita: '+(s.luogo_nascita||'non indicato')+'\nSesso: '+(s.sesso||'non indicato');
+ $('dati').textContent='Codice fiscale: '+s.cf+'\nData di nascita: '+(s.data_nascita?data(s.data_nascita):'non indicata')+'\nComune di nascita: '+(s.luogo_nascita||'non indicato')+'\nSesso: '+(s.sesso||'non indicato')+'\nTessera di affiliazione: '+(s.affiliazione||'non indicata')+'\nIscritto dal: '+(s.data_iscrizione?data(s.data_iscrizione):'non indicato');
  $('chiama').textContent=s.telefono?'Telefono: '+s.telefono:'Telefono non indicato';
  if(s.telefono)$('chiama').href='tel:'+s.telefono.replace(/[^+0-9]/g,'');else $('chiama').removeAttribute('href');
  const r=await ok(db.from('rata').select('*').eq('socio_id',s.id).order('dal').order('id'));
@@ -124,12 +135,12 @@ async function apri(s){
 }
 $('modifica').onclick=()=>{
  $('m_nome').value=socio.nome;$('m_cognome').value=socio.cognome;$('m_cf').value=socio.cf;
- $('m_nascita').value=socio.data_nascita||'';$('m_tel').value=socio.telefono||'';$('m_sesso').value=socio.sesso||'';$('m_luogo').value=socio.luogo_nascita||'';
+ $('m_nascita').value=socio.data_nascita||'';$('m_tel').value=socio.telefono||'';$('m_sesso').value=socio.sesso||'';$('m_luogo').value=socio.luogo_nascita||'';$('m_affil').value=socio.affiliazione||'';$('m_iscr').value=socio.data_iscrizione||'';
  $('form').hidden=false;
 };
 $('annulla').onclick=()=>{$('form').hidden=true};
 $('salva').onclick=async()=>{
- const n={nome:$('m_nome').value.trim(),cognome:$('m_cognome').value.trim(),cf:$('m_cf').value.trim().toUpperCase(),data_nascita:$('m_nascita').value,telefono:$('m_tel').value.trim(),sesso:$('m_sesso').value||null,luogo_nascita:$('m_luogo').value.trim()||null};
+ const n={nome:$('m_nome').value.trim(),cognome:$('m_cognome').value.trim(),cf:$('m_cf').value.trim().toUpperCase(),data_nascita:$('m_nascita').value,telefono:$('m_tel').value.trim(),sesso:$('m_sesso').value||null,luogo_nascita:$('m_luogo').value.trim()||null,affiliazione:$('m_affil').value.trim()||null,data_iscrizione:$('m_iscr').value||null};
  if(!n.nome||!n.cognome||n.cf.length!==16||!n.data_nascita){msg('Compila nome, cognome, data di nascita e un codice fiscale di 16 caratteri.');scrollTo(0,0);return}
  const s=await ok(db.from('socio').update(n).eq('id',socio.id).select().single());
  await elenco();await apri(s);msg('Dati aggiornati.');scrollTo(0,0);
@@ -187,8 +198,8 @@ $('t_emetti').onclick=async()=>{
 $('nuovo').onclick=async()=>{
  $('nuovo').disabled=true;
  try{
- const s=await ok(db.from('socio').insert({nome:$('nome').value.trim(),cognome:$('cognome').value.trim(),cf:$('cf').value.trim().toUpperCase(),data_nascita:$('nascita').value||null,telefono:$('tel').value,sesso:$('sesso').value||null,luogo_nascita:$('luogo').value.trim()||null}).select().single());
- ['nome','cognome','cf','nascita','tel','sesso','luogo'].forEach(i=>$(i).value='');
+ const s=await ok(db.from('socio').insert({nome:$('nome').value.trim(),cognome:$('cognome').value.trim(),cf:$('cf').value.trim().toUpperCase(),data_nascita:$('nascita').value||null,telefono:$('tel').value,sesso:$('sesso').value||null,luogo_nascita:$('luogo').value.trim()||null,affiliazione:$('affil').value.trim()||null}).select().single());
+ ['nome','cognome','cf','nascita','tel','sesso','luogo','affil'].forEach(i=>$(i).value='');
  const {data:c,error}=await db.rpc('nuova_tessera',{p_socio:s.id});
  const abb=await db.rpc('abbona',{p_socio:s.id,p_modalita:$('n_modalita').value});
  await scheda(s);
@@ -196,4 +207,41 @@ $('nuovo').onclick=async()=>{
  msg(error?'Socio salvato, ma la tessera non è stata creata ('+error.message+'). Usa Sostituisci tessera.':'Socio salvato con la tessera n. '+c);scrollTo(0,0);
  }finally{$('nuovo').disabled=false}
 };
+
+// Stampe: legge tutte le righe a blocchi di 1000
+async function tutti(tabella){
+ let out=[];
+ for(let i=0;;i+=1000){
+  const r=await ok(db.from(tabella).select('*').order(tabella==='tessera'?'codice':'id').range(i,i+999));
+  out=out.concat(r);if(r.length<1000)return out;
+ }
+}
+const g=d=>d?data(d):'';
+async function foglio(tipo){
+ const [soci,tessere,rate]=await Promise.all(['socio','tessera','rata'].map(tutti));
+ soci.sort((a,b)=>(a.cognome+a.nome).localeCompare(b.cognome+b.nome,'it'));
+ const num=x=>tessere.find(t=>t.socio_id===x.id&&!t.revocata)?.codice||'';
+ const oggi=new Date().toLocaleDateString('sv-SE');
+ let teste,righe;
+ if(tipo==='soci'){
+  teste=['Tessera','Cognome','Nome','Codice fiscale','Nato il','A','Sesso','Telefono','Affiliazione','Iscritto dal'];
+  righe=soci.map(x=>[num(x),x.cognome,x.nome,x.cf,g(x.data_nascita),x.luogo_nascita,x.sesso,x.telefono,x.affiliazione,g(x.data_iscrizione)]);
+ }else{
+  teste=['Tessera','Cognome','Nome','Rate pagate','Versato €','Rate arretrate','Da saldare €','Coperto fino al'];
+  const somma=a=>a.reduce((q,r)=>q+Number(r.importo),0);
+  righe=soci.map(x=>{
+   const r=rate.filter(y=>y.socio_id===x.id),si=r.filter(y=>y.data_pagamento),arr=r.filter(y=>!y.data_pagamento&&y.dal<=oggi);
+   return [num(x),x.cognome,x.nome,r.length?si.length+' su '+r.length:'nessun abbonamento',somma(si),arr.length,somma(arr),g(si.map(y=>y.al).sort().at(-1))];
+  });
+  if($('st_morosi').checked)righe=righe.filter(r=>r[5]>0);
+  righe.push(['','TOTALE','','',righe.reduce((q,r)=>q+r[4],0),'',righe.reduce((q,r)=>q+r[6],0),'']);
+ }
+ const t=document.createElement('table');
+ [teste,...righe].forEach((r,i)=>{const tr=t.insertRow();r.forEach(v=>{const c=document.createElement(i?'td':'th');c.textContent=v??'';tr.append(c)})});
+ const h=document.createElement('h3');h.textContent=(tipo==='soci'?'Elenco soci':'Situazione pagamenti')+' al '+g(oggi);
+ $('foglio').replaceChildren(h,t);$('st_stampa').hidden=false;
+}
+$('st_soci').onclick=()=>foglio('soci');
+$('st_pag').onclick=()=>foglio('pagamenti');
+$('st_stampa').onclick=()=>window.print();
 </script></body></html>
