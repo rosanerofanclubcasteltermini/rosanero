@@ -23,6 +23,12 @@ table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid 
  <input id="email" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password">
  <button id="entra">Entra</button>
 </section>
+<section id="cambio" hidden>
+ <h2>Scegli la tua password</h2>
+ <input id="p1" type="password" autocomplete="new-password" placeholder="Nuova password (almeno 8 caratteri)">
+ <input id="p2" type="password" autocomplete="new-password" placeholder="Ripeti la password">
+ <button id="cambia">Salva password</button>
+</section>
 <div id="app" hidden>
  <nav><button data-v="scan">Scansiona</button><button data-v="soci">Soci</button><button data-v="inserisci">Nuovo socio</button><button data-v="tessere">Sostituisci tessera</button><button data-v="stampe">Stampe</button><button id="esci">Esci</button></nav>
  <section id="scan">
@@ -90,9 +96,20 @@ const data=d=>d?d.split('-').reverse().join('/'):'mai';
 const msg=t=>{$('msg').textContent=t};
 async function ok(q){const {data:d,error}=await q;if(error){msg('Errore: '+error.message);throw error}return d}
 function vista(v){['scan','soci','inserisci','tessere','stampe'].forEach(i=>$(i).hidden=i!==v);msg('')}
-function sessione(s){$('login').hidden=!!s;$('app').hidden=!s}
+async function sessione(s){
+ const primo=s?await ok(db.rpc('deve_cambiare')):false;
+ $('login').hidden=!!s;$('cambio').hidden=!primo;$('app').hidden=!s||primo;$('pw').value='';
+}
 db.auth.getSession().then(r=>sessione(r.data.session));
 $('entra').onclick=async()=>{const r=await ok(db.auth.signInWithPassword({email:$('email').value,password:$('pw').value}));msg('');sessione(r.session)};
+$('cambia').onclick=async()=>{
+ const a=$('p1').value;
+ if(a.length<8||a!==$('p2').value){msg('Servono almeno 8 caratteri, uguali nei due campi.');return}
+ await ok(db.auth.updateUser({password:a}));
+ await ok(db.rpc('password_cambiata'));
+ $('p1').value=$('p2').value='';
+ await sessione((await db.auth.getSession()).data.session);msg('Password cambiata.');
+};
 $('esci').onclick=async()=>{await db.auth.signOut();location.reload()};
 document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>vista(b.dataset.v));
 
